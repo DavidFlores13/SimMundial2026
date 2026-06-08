@@ -29,12 +29,10 @@ uvicorn app.main:app --reload
 ```
 
 La base de datos se guarda en `simmundial2026.db`.
-Los `GET /groups` y `GET /groups/{group_id}` muestran tanto `team_ids` como los datos básicos de cada selección.
 
 ## Reconstruir grupos
 
 Usa `POST /rebuild-groups` para reconstruir los 12 grupos y los 72 partidos usando las 48 selecciones ya cargadas.
-La API expone `codigo_pais` y `codigo_grupo`; por compatibilidad, también acepta `country_code` y `code`.
 
 ## Flujo recomendado
 
@@ -109,21 +107,6 @@ curl -X POST http://127.0.0.1:8000/simulation/groups
 curl http://127.0.0.1:8000/classification/qualified
 ```
 
-## Formato de respuesta
-
-La API responde con mensajes en español y usa estas claves principales:
-
-- `codigo_pais`
-- `codigo_grupo`
-- `primeros_lugares`
-- `segundos_lugares`
-- `mejores_terceros`
-
-## Evidencia sugerida
-
-- Capturas de `/docs`
-- Capturas de pruebas en Postman
-- Repositorio en GitHub con el código final
 
 ## Postman
 
