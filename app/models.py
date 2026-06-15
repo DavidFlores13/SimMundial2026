@@ -48,7 +48,6 @@ class GroupBase(BaseModel):
         validation_alias=AliasChoices("codigo_grupo", "code"),
         serialization_alias="codigo_grupo",
     )
-    id: int | None = None  
     name: str | None = Field(default=None, max_length=100)
     team_ids: list[int] = Field(default_factory=list)
 
@@ -71,6 +70,7 @@ class Group(GroupBase):
 class GroupDetail(GroupBase):
     model_config = ConfigDict(from_attributes=True)
 
+    id: int
     teams: list[Team]
 
 
@@ -134,6 +134,11 @@ class SeedResult(BaseModel):
     teams_used: int
     groups_created: int
     matches_created: int
+
+
+class SeedTeamsResult(BaseModel):
+    teams_created: int
+    teams_total: int
 
 
 class ClassificationResult(BaseModel):

@@ -43,6 +43,24 @@
             }
           }
         }
+        ,
+        {
+          "name": "Seed teams",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/seed-teams",
+              "host": ["{{base_url}}"],
+              "path": ["seed-teams"]
+            }
+          }
+        }
       ]
     },
     {
@@ -60,7 +78,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Mexico\",\n  \"codigo_pais\": \"MEX\"\n}"
+              "raw": "{\n  \"name\": \"Mexico\",\n  \"codigo_pais\": \"mex\"\n}"
             },
             "url": {
               "raw": "{{base_url}}/teams",

@@ -61,8 +61,13 @@ def get_match_or_404(db: Session, match_id: int) -> MatchORM:
     return match
 
 
+def normalize_country_code(country_code: str) -> str:
+    return country_code.strip().upper()
+
+
 def validate_country_code_available(db: Session, country_code: str, team_id: int | None = None) -> None:
-    consulta = select(TeamORM.id).where(TeamORM.country_code == country_code)
+    normalized_code = normalize_country_code(country_code)
+    consulta = select(TeamORM.id).where(TeamORM.country_code == normalized_code)
     if team_id is not None:
         consulta = consulta.where(TeamORM.id != team_id)
     equipo_existente = db.scalar(consulta)
@@ -119,12 +124,6 @@ def validate_team_can_be_deleted(db: Session, team_id: int) -> None:
 def validar_partido_no_jugado(partido: MatchORM) -> None:
     if partido.home_score is not None or partido.away_score is not None:
         raise HTTPException(status_code=400, detail="El partido ya fue jugado")
-
-
-def validate_group_can_be_deleted(db: Session, group_id: int) -> None:
-    fila_partido = db.scalar(select(MatchORM.id).where(MatchORM.group_id == group_id))
-    if fila_partido is not None:
-        raise HTTPException(status_code=400, detail="No se puede eliminar el grupo porque tiene partidos asociados")
 
 
 def validate_match_belongs_to_group(db: Session, group_id: int, home_team_id: int, away_team_id: int) -> None:
@@ -346,4 +345,3 @@ def clear_competition_data(db: Session) -> None:
     db.execute(delete(MatchORM))
     db.execute(delete(group_teams))
     db.execute(delete(GroupORM))
-    db.commit()

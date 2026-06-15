@@ -42,6 +42,13 @@ Usa `POST /rebuild-groups` para reconstruir los 12 grupos y los 72 partidos usan
 4. Ejecuta `POST /simulation/groups`.
 5. Revisa `GET /classification/qualified` y `GET /groups/{group_id}/standings`.
 
+Nota importante:
+
+- Ahora existe el endpoint `POST /seed-teams` que crea automáticamente las 48 selecciones de ejemplo
+  definidas en la colección. Úsalo si no quieres crear los equipos manualmente antes de reconstruir los grupos.
+- Los códigos de país (`codigo_pais`) se normalizan a mayúsculas al guardarse. Puedes enviar `mex`,
+  `MEX` o `mex ` y la API guardará `MEX` en la base de datos.
+
 ## Endpoints principales
 
 ### Equipos
