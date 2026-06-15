@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import teamsApi from '../api/teams'
+import { useTeams } from '../hooks/useTeams'
 import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
 import Input from '../components/ui/Input'
@@ -8,16 +9,11 @@ import Modal from '../components/ui/Modal'
 import PageShell from '../components/ui/PageShell'
 import Table from '../components/ui/Table'
 import Alert from '../components/ui/Alert'
-
-type Team = {
-  id: number
-  name: string
-  codigo_pais: string
-}
+import type { Team } from '../types'
 
 export default function TeamsPage() {
   const queryClient = useQueryClient()
-  const { data: teams = [], isLoading } = useQuery<Team[]>({ queryKey: ['teams'], queryFn: teamsApi.list })
+  const { data: teams = [], isLoading } = useTeams()
   const [editTeam, setEditTeam] = useState<Team | null>(null)
   const [name, setName] = useState('')
   const [code, setCode] = useState('')
@@ -31,7 +27,7 @@ export default function TeamsPage() {
   const createMutation = useMutation({
     mutationFn: (payload: { name: string; codigo_pais: string }) => teamsApi.create(payload),
     onSuccess: () => {
-      queryClient.invalidateQueries(['teams'])
+      queryClient.invalidateQueries({ queryKey: ['teams'] })
       setName('')
       setCode('')
       setValidationErrors({})
@@ -43,7 +39,7 @@ export default function TeamsPage() {
   const updateMutation = useMutation({
     mutationFn: ({ id, payload }: { id: number; payload: { name?: string; codigo_pais?: string } }) => teamsApi.update(id, payload),
     onSuccess: () => {
-      queryClient.invalidateQueries(['teams'])
+      queryClient.invalidateQueries({ queryKey: ['teams'] })
       setEditTeam(null)
       setModalErrors({})
       setModalError('')
@@ -53,7 +49,7 @@ export default function TeamsPage() {
 
   const deleteMutation = useMutation({
     mutationFn: (id: number) => teamsApi.remove(id),
-    onSuccess: () => queryClient.invalidateQueries(['teams']),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['teams'] }),
   })
 
   const handleCreate = () => {
@@ -103,7 +99,7 @@ export default function TeamsPage() {
   }
 
   const [isCreateOpen, setIsCreateOpen] = useState(false)
-  const activeButtonsDisabled = createMutation.isLoading || updateMutation.isLoading || deleteMutation.isLoading
+  const activeButtonsDisabled = createMutation.isPending || updateMutation.isPending || deleteMutation.isPending
   const selectedTeamName = useMemo(() => editTeam?.name ?? '', [editTeam])
 
   return (
@@ -133,18 +129,22 @@ export default function TeamsPage() {
               <tr>
                 <td colSpan={4} className="p-4 text-sm text-slate-500">Cargando...</td>
               </tr>
+            ) : teams.length === 0 ? (
+              <tr>
+                <td colSpan={4} className="p-4 text-sm text-slate-500">No hay equipos registrados. Agrega el primero.</td>
+              </tr>
             ) : (
               teams.map((team) => (
                 <tr key={team.id} className="odd:bg-slate-50">
                   <td className="p-3 text-sm text-slate-800">{team.id}</td>
                   <td className="p-3 text-sm text-slate-800">{team.name}</td>
-                  <td className="p-3 text-sm text-slate-800">{team.codigo_pais}</td>
+                  <td className="p-3 text-sm uppercase text-slate-800">{team.codigo_pais}</td>
                   <td className="p-3 text-sm text-slate-800 space-x-2">
                     <Button variant="secondary" onClick={() => handleEdit(team)}>
                       <span className="text-base">✏️</span>
                       <span>Editar</span>
                     </Button>
-                    <Button variant="danger" onClick={() => handleDelete(team.id)}>
+                    <Button variant="danger" onClick={() => handleDelete(team)}>
                       <span className="text-base">🗑️</span>
                       <span>Eliminar</span>
                     </Button>
@@ -169,7 +169,7 @@ export default function TeamsPage() {
             <Button variant="secondary" onClick={() => setIsCreateOpen(false)}>
               Cancelar
             </Button>
-            <Button onClick={handleCreate} disabled={createMutation.isLoading || activeButtonsDisabled}>
+            <Button onClick={handleCreate} disabled={createMutation.isPending || activeButtonsDisabled}>
               Crear
             </Button>
           </div>

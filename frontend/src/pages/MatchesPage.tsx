@@ -1,6 +1,8 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import matchesApi from '../api/matches'
+import groupsApi from '../api/groups'
+import { buildTeamMap, formatTeamLabel, useTeams } from '../hooks/useTeams'
 import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
 import Input from '../components/ui/Input'
@@ -8,19 +10,17 @@ import Modal from '../components/ui/Modal'
 import PageShell from '../components/ui/PageShell'
 import Table from '../components/ui/Table'
 import Alert from '../components/ui/Alert'
-
-type Match = {
-  id: number
-  group_id: number
-  home_team_id: number
-  away_team_id: number
-  home_score?: number
-  away_score?: number
-}
+import type { Group, Match } from '../types'
 
 export default function MatchesPage() {
   const queryClient = useQueryClient()
   const { data: matches = [], isLoading } = useQuery<Match[]>({ queryKey: ['matches'], queryFn: matchesApi.list })
+  const { data: teams = [] } = useTeams()
+  const { data: groups = [] } = useQuery<Group[]>({ queryKey: ['groups'], queryFn: groupsApi.list })
+
+  const teamMap = useMemo(() => buildTeamMap(teams), [teams])
+  const groupMap = useMemo(() => new Map(groups.map((group) => [group.id, group])), [groups])
+
   const [selectedMatch, setSelectedMatch] = useState<Match | null>(null)
   const [homeScore, setHomeScore] = useState('')
   const [awayScore, setAwayScore] = useState('')
@@ -31,7 +31,7 @@ export default function MatchesPage() {
     mutationFn: ({ id, payload }: { id: number; payload: { home_score?: number; away_score?: number } }) =>
       matchesApi.update(id, payload),
     onSuccess: () => {
-      queryClient.invalidateQueries(['matches'])
+      queryClient.invalidateQueries({ queryKey: ['matches'] })
       setSelectedMatch(null)
       setScoreErrors({})
       setUpdateError('')
@@ -41,8 +41,13 @@ export default function MatchesPage() {
 
   const deleteMutation = useMutation({
     mutationFn: (id: number) => matchesApi.remove(id),
-    onSuccess: () => queryClient.invalidateQueries(['matches']),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['matches'] }),
   })
+
+  const getGroupLabel = (groupId: number) => {
+    const group = groupMap.get(groupId)
+    return group ? `Grupo ${group.codigo_grupo}` : `#${groupId}`
+  }
 
   const handleEdit = (match: Match) => {
     setSelectedMatch(match)
@@ -88,6 +93,12 @@ export default function MatchesPage() {
     }
   }, [selectedMatch])
 
+  const selectedHome = selectedMatch ? teamMap.get(selectedMatch.home_team_id) : undefined
+  const selectedAway = selectedMatch ? teamMap.get(selectedMatch.away_team_id) : undefined
+  const modalTitle = selectedMatch
+    ? `${formatTeamLabel(selectedHome, selectedMatch.home_team_id)} vs ${formatTeamLabel(selectedAway, selectedMatch.away_team_id)}`
+    : ''
+
   return (
     <PageShell title="Partidos" subtitle="Consulta los partidos y actualiza los resultados manualmente.">
       <Card>
@@ -107,14 +118,18 @@ export default function MatchesPage() {
               <tr>
                 <td colSpan={6} className="p-4 text-sm text-slate-500">Cargando...</td>
               </tr>
+            ) : matches.length === 0 ? (
+              <tr>
+                <td colSpan={6} className="p-4 text-sm text-slate-500">No hay partidos registrados.</td>
+              </tr>
             ) : (
               matches.map((match) => (
                 <tr key={match.id} className="odd:bg-slate-50">
                   <td className="p-3 text-sm text-slate-800">{match.id}</td>
-                  <td className="p-3 text-sm text-slate-800">{match.group_id}</td>
-                  <td className="p-3 text-sm text-slate-800">{match.home_team_id}</td>
-                  <td className="p-3 text-sm text-slate-800">{match.away_team_id}</td>
-                  <td className="p-3 text-sm text-slate-800">{match.home_score ?? '-'} - {match.away_score ?? '-'}</td>
+                  <td className="p-3 text-sm text-slate-800">{getGroupLabel(match.group_id)}</td>
+                  <td className="p-3 text-sm text-slate-800">{formatTeamLabel(teamMap.get(match.home_team_id), match.home_team_id)}</td>
+                  <td className="p-3 text-sm text-slate-800">{formatTeamLabel(teamMap.get(match.away_team_id), match.away_team_id)}</td>
+                  <td className="p-3 text-sm font-semibold text-slate-800">{match.home_score ?? '-'} - {match.away_score ?? '-'}</td>
                   <td className="p-3 text-sm text-slate-800 space-x-2">
                     <Button variant="secondary" onClick={() => handleEdit(match)}>
                       Editar
@@ -131,7 +146,7 @@ export default function MatchesPage() {
       </Card>
 
       <Modal
-        title={`Editar partido ${selectedMatch?.id ?? ''}`}
+        title={`Editar partido: ${modalTitle}`}
         isOpen={!!selectedMatch}
         onClose={() => setSelectedMatch(null)}
         footer={
@@ -139,7 +154,7 @@ export default function MatchesPage() {
             <Button variant="secondary" onClick={() => setSelectedMatch(null)}>
               Cancelar
             </Button>
-            <Button onClick={handleSaveEdit} disabled={updateMutation.isLoading}>
+            <Button onClick={handleSaveEdit} disabled={updateMutation.isPending}>
               Guardar
             </Button>
           </div>
@@ -147,14 +162,14 @@ export default function MatchesPage() {
       >
         <div className="grid gap-4 lg:grid-cols-2">
           <Input
-            label="Goles local"
+            label={`Goles ${formatTeamLabel(selectedHome, selectedMatch?.home_team_id)}`}
             type="number"
             value={homeScore}
             onChange={(e) => setHomeScore(e.target.value)}
             error={scoreErrors.homeScore}
           />
           <Input
-            label="Goles visitante"
+            label={`Goles ${formatTeamLabel(selectedAway, selectedMatch?.away_team_id)}`}
             type="number"
             value={awayScore}
             onChange={(e) => setAwayScore(e.target.value)}

@@ -1,6 +1,7 @@
-import React, { useState } from 'react'
+import React, { useMemo, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import groupsApi from '../api/groups'
+import { useTeams } from '../hooks/useTeams'
 import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
 import Input from '../components/ui/Input'
@@ -8,37 +9,41 @@ import Modal from '../components/ui/Modal'
 import PageShell from '../components/ui/PageShell'
 import Table from '../components/ui/Table'
 import Alert from '../components/ui/Alert'
+import TeamMultiSelect from '../components/ui/TeamMultiSelect'
+import type { Group } from '../types'
 
-type Group = {
-  id: number
-  codigo_grupo: string
-  name?: string
-  team_ids: number[]
+function formatGroupTeams(group: Group) {
+  if (group.teams?.length) {
+    return group.teams.map((team) => `${team.name} (${team.codigo_pais.toUpperCase()})`).join(', ')
+  }
+  return group.team_ids.join(', ')
 }
 
 export default function GroupsPage() {
   const queryClient = useQueryClient()
   const { data: groups = [], isLoading } = useQuery<Group[]>({ queryKey: ['groups'], queryFn: groupsApi.list })
+  const { data: allTeams = [] } = useTeams()
 
   const [code, setCode] = useState('A')
   const [name, setName] = useState('')
-  const [teamIds, setTeamIds] = useState('1,2,3,4')
+  const [selectedTeamIds, setSelectedTeamIds] = useState<number[]>([])
   const [editGroup, setEditGroup] = useState<Group | null>(null)
   const [editName, setEditName] = useState('')
-  const [editTeamIds, setEditTeamIds] = useState('')
+  const [editSelectedTeamIds, setEditSelectedTeamIds] = useState<number[]>([])
   const [createErrors, setCreateErrors] = useState<{ code?: string; name?: string; teamIds?: string }>({})
   const [modalErrors, setModalErrors] = useState<{ name?: string; teamIds?: string }>({})
   const [formError, setFormError] = useState('')
   const [modalError, setModalError] = useState('')
 
   const createMutation = useMutation({
-    mutationFn: (payload: any) => groupsApi.create(payload),
+    mutationFn: (payload: { codigo_grupo: string; name: string; team_ids: number[] }) => groupsApi.create(payload),
     onSuccess: () => {
-      queryClient.invalidateQueries(['groups'])
+      queryClient.invalidateQueries({ queryKey: ['groups'] })
       setName('')
-      setTeamIds('1,2,3,4')
+      setSelectedTeamIds([])
       setCreateErrors({})
       setFormError('')
+      setIsCreateOpen(false)
     },
     onError: () => setFormError('No se pudo crear el grupo. Revisa los datos e intenta nuevamente.'),
   })
@@ -46,7 +51,7 @@ export default function GroupsPage() {
   const updateMutation = useMutation({
     mutationFn: ({ id, payload }: { id: number; payload: { name?: string; team_ids?: number[] } }) => groupsApi.update(id, payload),
     onSuccess: () => {
-      queryClient.invalidateQueries(['groups'])
+      queryClient.invalidateQueries({ queryKey: ['groups'] })
       setEditGroup(null)
       setModalErrors({})
       setModalError('')
@@ -56,18 +61,24 @@ export default function GroupsPage() {
 
   const deleteMutation = useMutation({
     mutationFn: (id: number) => groupsApi.remove(id),
-    onSuccess: () => queryClient.invalidateQueries(['groups']),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['groups'] }),
   })
 
-  const parseIds = (value: string) => value.split(',').map((s) => Number(s.trim())).filter((id) => !Number.isNaN(id))
+  const teamsInOtherGroups = useMemo(() => {
+    const ids = new Set<number>()
+    for (const group of groups) {
+      if (editGroup && group.id === editGroup.id) continue
+      for (const teamId of group.team_ids) ids.add(teamId)
+    }
+    return ids
+  }, [groups, editGroup])
 
   const handleCreate = () => {
-    const ids = parseIds(teamIds)
     const nextErrors: { code?: string; name?: string; teamIds?: string } = {}
 
     if (!code.trim()) nextErrors.code = 'Código es obligatorio.'
     if (!name.trim()) nextErrors.name = 'Nombre es obligatorio.'
-    if (ids.length < 2) nextErrors.teamIds = 'Se requieren al menos 2 IDs de equipo válidos.'
+    if (selectedTeamIds.length < 2) nextErrors.teamIds = 'Selecciona al menos 2 equipos.'
 
     if (Object.keys(nextErrors).length) {
       setCreateErrors(nextErrors)
@@ -76,13 +87,13 @@ export default function GroupsPage() {
 
     setCreateErrors({})
     setFormError('')
-    createMutation.mutate({ codigo_grupo: code.trim(), name: name.trim(), team_ids: ids })
+    createMutation.mutate({ codigo_grupo: code.trim(), name: name.trim(), team_ids: selectedTeamIds })
   }
 
   const handleEdit = (group: Group) => {
     setEditGroup(group)
     setEditName(group.name ?? '')
-    setEditTeamIds(group.team_ids.join(', '))
+    setEditSelectedTeamIds([...group.team_ids])
     setModalErrors({})
     setModalError('')
   }
@@ -90,11 +101,10 @@ export default function GroupsPage() {
   const handleSaveEdit = () => {
     if (!editGroup) return
 
-    const ids = parseIds(editTeamIds)
     const nextErrors: { name?: string; teamIds?: string } = {}
 
     if (!editName.trim()) nextErrors.name = 'Nombre es obligatorio.'
-    if (ids.length < 2) nextErrors.teamIds = 'Se requieren al menos 2 IDs de equipo válidos.'
+    if (editSelectedTeamIds.length < 2) nextErrors.teamIds = 'Selecciona al menos 2 equipos.'
 
     if (Object.keys(nextErrors).length) {
       setModalErrors(nextErrors)
@@ -103,7 +113,7 @@ export default function GroupsPage() {
 
     setModalErrors({})
     setModalError('')
-    updateMutation.mutate({ id: editGroup.id, payload: { name: editName.trim(), team_ids: ids } })
+    updateMutation.mutate({ id: editGroup.id, payload: { name: editName.trim(), team_ids: editSelectedTeamIds } })
   }
 
   const handleDelete = (group: Group) => {
@@ -133,7 +143,7 @@ export default function GroupsPage() {
               <th className="p-3 text-left text-sm font-medium uppercase tracking-wide text-slate-500">#</th>
               <th className="p-3 text-left text-sm font-medium uppercase tracking-wide text-slate-500">Grupo</th>
               <th className="p-3 text-left text-sm font-medium uppercase tracking-wide text-slate-500">Nombre</th>
-              <th className="p-3 text-left text-sm font-medium uppercase tracking-wide text-slate-500">Equipo IDs</th>
+              <th className="p-3 text-left text-sm font-medium uppercase tracking-wide text-slate-500">Equipos</th>
               <th className="p-3 text-left text-sm font-medium uppercase tracking-wide text-slate-500">Acciones</th>
             </tr>
           </thead>
@@ -142,13 +152,17 @@ export default function GroupsPage() {
               <tr>
                 <td colSpan={5} className="p-4 text-sm text-slate-500">Cargando...</td>
               </tr>
+            ) : groups.length === 0 ? (
+              <tr>
+                <td colSpan={5} className="p-4 text-sm text-slate-500">No hay grupos registrados. Crea el primero.</td>
+              </tr>
             ) : (
               groups.map((group) => (
                 <tr key={group.id} className="odd:bg-slate-50">
                   <td className="p-3 text-sm text-slate-800">{group.id}</td>
-                  <td className="p-3 text-sm text-slate-800">{group.codigo_grupo}</td>
+                  <td className="p-3 text-sm font-semibold text-slate-800">{group.codigo_grupo}</td>
                   <td className="p-3 text-sm text-slate-800">{group.name}</td>
-                  <td className="p-3 text-sm text-slate-800">{group.team_ids.join(', ')}</td>
+                  <td className="p-3 text-sm text-slate-800">{formatGroupTeams(group)}</td>
                   <td className="p-3 text-sm text-slate-800 space-x-2">
                     <Button variant="secondary" onClick={() => handleEdit(group)}>
                       <span className="text-base">✏️</span>
@@ -174,14 +188,14 @@ export default function GroupsPage() {
           setCreateErrors({})
           setFormError('')
           setName('')
-          setTeamIds('1,2,3,4')
+          setSelectedTeamIds([])
         }}
         footer={
           <div className="flex flex-wrap gap-2 justify-end">
             <Button variant="secondary" onClick={() => setIsCreateOpen(false)}>
               Cancelar
             </Button>
-            <Button onClick={handleCreate} disabled={createMutation.isLoading}>
+            <Button onClick={handleCreate} disabled={createMutation.isPending}>
               Crear
             </Button>
           </div>
@@ -190,7 +204,13 @@ export default function GroupsPage() {
         <div className="grid gap-4">
           <Input label="Código" value={code} onChange={(e) => setCode(e.target.value)} placeholder="A" error={createErrors.code} />
           <Input label="Nombre" value={name} onChange={(e) => setName(e.target.value)} placeholder="Grupo A" error={createErrors.name} />
-          <Input label="IDs de equipos" value={teamIds} onChange={(e) => setTeamIds(e.target.value)} placeholder="1,2,3,4" helpText="Separar con comas." error={createErrors.teamIds} />
+          <TeamMultiSelect
+            teams={allTeams}
+            selectedIds={selectedTeamIds}
+            onChange={setSelectedTeamIds}
+            disabledIds={[...teamsInOtherGroups]}
+            error={createErrors.teamIds}
+          />
           {formError && <Alert variant="error">{formError}</Alert>}
         </div>
       </Modal>
@@ -204,7 +224,7 @@ export default function GroupsPage() {
             <Button variant="secondary" onClick={() => setEditGroup(null)}>
               Cancelar
             </Button>
-            <Button onClick={handleSaveEdit} disabled={updateMutation.isLoading}>
+            <Button onClick={handleSaveEdit} disabled={updateMutation.isPending}>
               Guardar
             </Button>
           </div>
@@ -212,7 +232,13 @@ export default function GroupsPage() {
       >
         <div className="grid gap-4">
           <Input label="Nombre" value={editName} onChange={(e) => setEditName(e.target.value)} error={modalErrors.name} />
-          <Input label="IDs de equipos" value={editTeamIds} onChange={(e) => setEditTeamIds(e.target.value)} helpText="Separar con comas." error={modalErrors.teamIds} />
+          <TeamMultiSelect
+            teams={allTeams}
+            selectedIds={editSelectedTeamIds}
+            onChange={setEditSelectedTeamIds}
+            disabledIds={[...teamsInOtherGroups]}
+            error={modalErrors.teamIds}
+          />
           {modalError && <Alert variant="error">{modalError}</Alert>}
         </div>
       </Modal>
